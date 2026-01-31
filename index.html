@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="日程助手">
+    <meta name="theme-color" content="#0f0f23">
+    <meta name="description" content="智能日程管理助手 - 自动提取聊天记录中的日程，同步到日历">
+    
+    <title>智能日程助手</title>
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+    
+    <!-- Apple Touch Icons -->
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="icons/icon-16.png">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
+        
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        :root {
+            --primary: #6366f1;
+            --primary-light: #818cf8;
+            --accent: #a855f7;
+            --success: #10b981;
+            --danger: #ef4444;
+            --bg-dark: #0f0f23;
+            --bg-card: rgba(30, 30, 60, 0.8);
+            --border: rgba(100, 100, 255, 0.2);
+            --text: #e0e0e0;
+            --text-muted: #888;
+            --safe-top: env(safe-area-inset-top);
+            --safe-bottom: env(safe-area-inset-bottom);
+        }
+        
+        html, body {
+            height: 100%;
+            overflow: hidden;
+        }
+        
+        body {
+            font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: linear-gradient(135deg, var(--bg-dark) 0%, #1a1a3e 50%, var(--bg-dark) 100%);
+            color: var(--text);
+            min-height: 100vh;
+            min-height: -webkit-fill-available;
+        }
+        
+        .app {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: -webkit-fill-available;
+            padding-top: var(--safe-top);
+            padding-bottom: var(--safe-bottom);
+        }
+        
+        .header {
+            background: rgba(20, 20, 50, 0.95);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border);
+            padding: 12px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .logo-icon {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+        
+        .logo-text {
+            font-size: 18px;
+            font-weight: 700;
+            background: linear-gradient(90deg, var(--primary), var(--accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .header-stats {
+            display: flex;
+            gap: 16px;
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+        
+        .stat-num {
+            color: var(--accent);
+            font-weight: 600;
+        }
+        
+        .tabs {
+            display: flex;
+            gap: 4px;
+            padding: 10px 20px;
+            background: rgba(15, 15, 35, 0.8);
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        
+        .tabs::-webkit-scrollbar { display: none; }
+        
+        .tab {
+            flex-shrink: 0;
+            padding: 10px 18px;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 14px;
+            font-family: inherit;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        
+        .tab:hover { background: rgba(100, 100, 255, 0.1); }
+        
+        .tab.active {
+            background: rgba(99, 102, 241, 0.2);
+            color: var(--primary-light);
+            font-weight: 500;
+        }
+        
+        .main {
+            flex: 1;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .page {
+            flex: 1;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            display: none;
+        }
+        
+        .page.active {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        
+        .welcome {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(139, 92, 246, 0.15));
+            border: 1px solid rgba(99, 102, 241, 0.25);
+            border-radius: 16px;
+            padding: 24px;
+        }
+        
+        .welcome h2 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 14px;
+            color: var(--primary-light);
+        }
+        
+        .welcome p {
+            font-size: 14px;
+            line-height: 1.9;
+            color: var(--text-muted);
+        }
+        
+        .welcome strong { color: var(--text); }
+        
+        .message {
+            max-width: 85%;
+            padding: 14px 18px;
+            border-radius: 18px;
+            line-height: 1.6;
+            font-size: 15px;
+            animation: fadeIn 0.3s ease;
+            word-break: break-word;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .message.user {
+            align-self: flex-end;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            color: white;
+            border-bottom-right-radius: 6px;
+        }
+        
+        .message.assistant {
+            align-self: flex-start;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-bottom-left-radius: 6px;
+        }
+        
+        .message-time {
+            font-size: 11px;
+            color: rgba(255,255,255,0.5);
+            margin-top: 8px;
+        }
+        
+        .message.assistant .message-time { color: var(--text-muted); }
+        
+        .typing {
+            display: flex;
+            gap: 5px;
+            padding: 20px;
+            align-self: flex-start;
+        }
+        
+        .typing span {
+            width: 10px;
+            height: 10px;
+            background: var(--primary);
+            border-radius: 50%;
+            animation: bounce 1.4s infinite ease-in-out;
+        }
+        
+        .typing span:nth-child(1) { animation-delay: -0.32s; }
+        .typing span:nth-child(2) { animation-delay: -0.16s; }
+        
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+        
+        .input-area {
+            padding: 14px 20px;
+            background: rgba(20, 20, 50, 0.95);
+            border-top: 1px solid var(--border);
+            padding-bottom: calc(14px + var(--safe-bottom));
+        }
+        
+        .input-wrapper {
+            display: flex;
+            gap: 12px;
+            align-items: flex-end;
+        }
+        
+        .input-field {
+            flex: 1;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 22px;
+            padding: 14px 18px;
+            color: white;
+            font-size: 16px;
+            font-family: inherit;
+            resize: none;
+            min-height: 48px;
+            max-height: 120px;
+            line-height: 1.4;
+        }
+        
+        .input-field:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        
+        .input-field::placeholder { color: var(--text-muted); }
+        
+        .send-btn {
+            width: 48px;
+            height: 48px;
+            border: none;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            border-radius: 50%;
+            color: white;
+            font-size: 20px;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: transform 0.2s, opacity 0.2s;
+        }
+        
+        .send-btn:active { transform: scale(0.95); }
+        .send-btn:disabled { opacity: 0.5; }
+        
+        .events-page, .settings-page {
+            padding: 20px;
+        }
+        
+        .events-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        
+        .events-title {
+            font-size: 18px;
+            font-weight: 600;
+        }
+        
+        .btn-group {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .btn {
+            padding: 12px 18px;
+            border: none;
+            border-radius: 12px;
+            font-size: 14px;
+            font-family: inherit;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: transform 0.2s;
+        }
+        
+        .btn:active { transform: scale(0.98); }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            color: white;
+        }
+        
+        .btn-success {
+            background: linear-gradient(135deg, var(--success), #059669);
+            color: white;
+        }
+        
+        .btn-danger {
+            background: rgba(239, 68, 68, 0.2);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+        
+        .event-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 16px;
+            margin-bottom: 12px;
+            transition: border-color 0.2s;
+        }
+        
+        .event-card:hover { border-color: rgba(100, 100, 255, 0.4); }
+        
+        .event-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 10px;
+            gap: 12px;
+        }
+        
+        .event-name {
+            font-size: 16px;
+            font-weight: 600;
+            flex: 1;
+        }
+        
+        .event-type {
+            font-size: 12px;
+            padding: 4px 10px;
+            border-radius: 14px;
+            background: rgba(99, 102, 241, 0.2);
+            color: var(--primary-light);
+            white-space: nowrap;
+        }
+        
+        .event-details {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+        
+        .event-detail {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .event-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 12px;
+        }
+        
+        .event-btn {
+            padding: 8px 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        
+        .event-btn:hover { opacity: 0.8; }
+        
+        .event-btn-delete {
+            background: rgba(239, 68, 68, 0.2);
+            color: #f87171;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text-muted);
+        }
+        
+        .empty-icon {
+            font-size: 56px;
+            margin-bottom: 16px;
+        }
+        
+        .settings-section {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+        
+        .settings-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 16px;
+            color: var(--primary-light);
+        }
+        
+        .setting-item { margin-bottom: 16px; }
+        
+        .setting-label {
+            display: block;
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+        }
+        
+        .setting-input {
+            width: 100%;
+            padding: 12px 14px;
+            background: rgba(20, 20, 50, 0.8);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: white;
+            font-size: 15px;
+            font-family: inherit;
+        }
+        
+        .setting-input:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 14px;
+        }
+        
+        .checkbox-label input {
+            width: 20px;
+            height: 20px;
+            accent-color: var(--primary);
+        }
+        
+        .install-guide {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.15), rgba(5, 150, 105, 0.15));
+            border: 1px solid rgba(16, 185, 129, 0.25);
+            border-radius: 14px;
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+        
+        .install-guide h3 {
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            color: #34d399;
+        }
+        
+        .install-guide p {
+            font-size: 14px;
+            line-height: 1.8;
+            color: var(--text-muted);
+        }
+        
+        .loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: var(--bg-dark);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+        
+        .spinner {
+            width: 44px;
+            height: 44px;
+            border: 3px solid rgba(99, 102, 241, 0.2);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        .hidden { display: none !important; }
+        
+        /* Mac 桌面优化 */
+        @media (min-width: 768px) {
+            .app {
+                max-width: 500px;
+                margin: 0 auto;
+                border-left: 1px solid var(--border);
+                border-right: 1px solid var(--border);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-screen" id="loadingScreen">
+        <div class="spinner"></div>
+        <p style="color: #888;">加载中...</p>
+    </div>
+
+    <div class="app" id="app" style="display: none;">
+        <header class="header">
+            <div class="logo">
+                <div class="logo-icon">📅</div>
+                <span class="logo-text">智能日程助手</span>
+            </div>
+            <div class="header-stats">
+                <span>对话 <span class="stat-num" id="msgCount">0</span></span>
+                <span>日程 <span class="stat-num" id="eventCountHeader">0</span></span>
+            </div>
+        </header>
+
+        <div class="tabs">
+            <button class="tab active" data-tab="chat">💬 对话</button>
+            <button class="tab" data-tab="events">📋 日程 <span id="eventCount">(0)</span></button>
+            <button class="tab" data-tab="settings">⚙️ 设置</button>
+        </div>
+
+        <main class="main">
+            <div class="page active" id="chatPage">
+                <div class="chat-messages" id="chatMessages">
+                    <div class="welcome">
+                        <h2>👋 欢迎使用智能日程助手！</h2>
+                        <p>
+                            <strong>• 提取日程：</strong>粘贴聊天记录或邮件，自动识别时间、地点、人物<br>
+                            <strong>• 导出日历：</strong>一键导出 ICS 文件，导入 Apple/Google 日历<br>
+                            <strong>• 持久记忆：</strong>所有对话和日程自动保存<br><br>
+                            <em>试试粘贴一段包含时间的聊天记录！</em>
+                        </p>
+                    </div>
+                </div>
+                <div class="input-area">
+                    <div class="input-wrapper">
+                        <textarea class="input-field" id="inputField" placeholder="粘贴聊天记录、邮件，或直接输入..." rows="1"></textarea>
+                        <button class="send-btn" id="sendBtn" onclick="sendMessage()">➤</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="page" id="eventsPage">
+                <div class="events-page">
+                    <div class="events-header">
+                        <div class="events-title">📋 已提取的日程</div>
+                        <div class="btn-group">
+                            <button class="btn btn-success" onclick="exportICS()">📥 导出ICS</button>
+                        </div>
+                    </div>
+                    <div id="eventsList"></div>
+                </div>
+            </div>
+
+            <div class="page" id="settingsPage">
+                <div class="settings-page">
+                    <div class="install-guide">
+                        <h3>📱 添加到 Mac 桌面 / Dock</h3>
+                        <p>
+                            <strong>Chrome：</strong>点击地址栏右侧 ⋮ → 更多工具 → 创建快捷方式 → 勾选"在窗口中打开"<br><br>
+                            <strong>Safari：</strong>文件 → 添加到程序坞<br><br>
+                            <strong>iPhone：</strong>点击分享 → 添加到主屏幕
+                        </p>
+                    </div>
+                    
+                    <div class="settings-section">
+                        <div class="settings-title">📍 个人偏好</div>
+                        <div class="setting-item">
+                            <label class="setting-label">所在城市</label>
+                            <input type="text" class="setting-input" id="cityInput" placeholder="如：北京、上海">
+                        </div>
+                        <div class="setting-item">
+                            <label class="setting-label">工作时间</label>
+                            <input type="text" class="setting-input" id="workHoursInput" placeholder="如：9:00-18:00">
+                        </div>
+                        <div class="setting-item">
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="noWeekendWork">
+                                <span>周末不安排工作</span>
+                            </label>
+                        </div>
+                        <button class="btn btn-primary" onclick="savePreferences()" style="width: 100%;">保存偏好设置</button>
+                    </div>
+                    
+                    <div class="settings-section">
+                        <div class="settings-title">📅 如何导入日历</div>
+                        <p style="font-size: 14px; color: #888; line-height: 1.8;">
+                            1. 点击「导出ICS」下载日历文件<br>
+                            2. 双击打开 .ics 文件<br>
+                            3. 自动导入到系统日历<br><br>
+                            <strong>Google 日历：</strong>设置 → 导入
+                        </p>
+                    </div>
+                    
+                    <div class="settings-section">
+                        <div class="settings-title">🗑️ 数据管理</div>
+                        <p style="font-size: 13px; color: #888; margin-bottom: 14px;">清除所有对话和日程数据（不可恢复）</p>
+                        <button class="btn btn-danger" onclick="clearAllData()" style="width: 100%;">清除所有数据</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // ========== State ==========
+        let messages = [];
+        let events = [];
+        let preferences = { city: '', workHours: '9:00-18:00', noWeekendWork: true };
+
+        // ========== Storage ==========
+        function saveToStorage() {
+            localStorage.setItem('schedule_messages', JSON.stringify(messages));
+            localStorage.setItem('schedule_events', JSON.stringify(events));
+            localStorage.setItem('schedule_preferences', JSON.stringify(preferences));
+        }
+
+        function loadFromStorage() {
+            try {
+                const m = localStorage.getItem('schedule_messages');
+                const e = localStorage.getItem('schedule_events');
+                const p = localStorage.getItem('schedule_preferences');
+                if (m) messages = JSON.parse(m);
+                if (e) events = JSON.parse(e);
+                if (p) preferences = JSON.parse(p);
+            } catch (err) { console.log('No saved data'); }
+        }
+
+        // ========== Chat ==========
+        async function sendMessage() {
+            const input = document.getElementById('inputField');
+            const text = input.value.trim();
+            if (!text) return;
+
+            messages.push({ role: 'user', content: text, timestamp: new Date().toISOString() });
+            renderMessages();
+            input.value = '';
+            input.style.height = 'auto';
+            showTyping();
+
+            try {
+                const response = await fetch('https://api.anthropic.com/v1/messages', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: 'claude-sonnet-4-20250514',
+                        max_tokens: 2000,
+                        system: buildSystemPrompt(),
+                        messages: messages.slice(-10).map(m => ({ role: m.role, content: m.content }))
+                    })
+                });
+
+                const data = await response.json();
+                const content = data.content?.[0]?.text || '抱歉，出错了';
+                
+                let displayContent = content;
+                try {
+                    const jsonMatch = content.match(/\{[\s\S]*\}/);
+                    if (jsonMatch) {
+                        const parsed = JSON.parse(jsonMatch[0]);
+                        if (parsed.extractedEvents?.length > 0) {
+                            parsed.extractedEvents.forEach(e => {
+                                events.push({ ...e, id: Date.now() + Math.random(), createdAt: new Date().toISOString() });
+                            });
+                            updateCounts();
+                        }
+                        displayContent = formatResponse(parsed);
+                    }
+                } catch (e) { displayContent = content; }
+
+                messages.push({ role: 'assistant', content: displayContent, timestamp: new Date().toISOString() });
+            } catch (error) {
+                messages.push({ role: 'assistant', content: `❌ 错误: ${error.message}`, timestamp: new Date().toISOString() });
+            }
+
+            hideTyping();
+            saveToStorage();
+            renderMessages();
+            updateCounts();
+        }
+
+        function buildSystemPrompt() {
+            const eventsSummary = events.length > 0 
+                ? `\n\n【已记录的日程】\n${events.map(e => `- ${e.name} | ${e.date} ${e.time || ''}`).join('\n')}`
+                : '';
+            
+            return `你是一个智能日程管理助手。从用户的聊天记录、邮件中提取日程事件。
+
+请用JSON格式提取事件：
+{
+  "extractedEvents": [
+    {
+      "name": "事件名称",
+      "date": "YYYY-MM-DD",
+      "time": "HH:MM",
+      "endTime": "HH:MM",
+      "location": "地点",
+      "type": "出差/会议/酒店/家庭/个人",
+      "priority": "高/中/低",
+      "people": "相关人员",
+      "notes": "备注"
+    }
+  ],
+  "analysis": "分析和建议",
+  "conflicts": "冲突说明"
+}
+
+如果是普通对话，只返回 {"analysis": "回复内容"}
+${eventsSummary}`;
+        }
+
+        function formatResponse(parsed) {
+            let result = '';
+            if (parsed.extractedEvents?.length > 0) {
+                result += '📅 已提取日程：\n\n';
+                parsed.extractedEvents.forEach((e, i) => {
+                    result += `${i + 1}. ${e.name}\n`;
+                    result += `   📆 ${e.date} ${e.time || ''}\n`;
+                    if (e.location) result += `   📍 ${e.location}\n`;
+                    result += `   🏷️ ${e.type} | ⚡ ${e.priority}\n\n`;
+                });
+            }
+            if (parsed.conflicts) result += `⚠️ ${parsed.conflicts}\n\n`;
+            if (parsed.analysis) result += parsed.analysis;
+            return result || '已处理';
+        }
+
+        function renderMessages() {
+            const container = document.getElementById('chatMessages');
+            const welcomeHtml = `<div class="welcome">
+                <h2>👋 欢迎使用智能日程助手！</h2>
+                <p>
+                    <strong>• 提取日程：</strong>粘贴聊天记录或邮件，自动识别时间、地点、人物<br>
+                    <strong>• 导出日历：</strong>一键导出 ICS 文件，导入 Apple/Google 日历<br>
+                    <strong>• 持久记忆：</strong>所有对话和日程自动保存<br><br>
+                    <em>试试粘贴一段包含时间的聊天记录！</em>
+                </p>
+            </div>`;
+            
+            let html = messages.length === 0 ? welcomeHtml : '';
+            messages.forEach(msg => {
+                html += `<div class="message ${msg.role}">
+                    <div style="white-space: pre-wrap;">${escapeHtml(msg.content)}</div>
+                    <div class="message-time">${new Date(msg.timestamp).toLocaleString('zh-CN')}</div>
+                </div>`;
+            });
+            container.innerHTML = html;
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function showTyping() {
+            const container = document.getElementById('chatMessages');
+            const typing = document.createElement('div');
+            typing.className = 'typing';
+            typing.id = 'typingIndicator';
+            typing.innerHTML = '<span></span><span></span><span></span>';
+            container.appendChild(typing);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function hideTyping() {
+            const typing = document.getElementById('typingIndicator');
+            if (typing) typing.remove();
+        }
+
+        // ========== Events ==========
+        function renderEvents() {
+            const container = document.getElementById('eventsList');
+            if (events.length === 0) {
+                container.innerHTML = `<div class="empty-state">
+                    <div class="empty-icon">📭</div>
+                    <p>暂无日程</p>
+                    <p style="font-size: 13px; margin-top: 8px;">在对话中粘贴内容，自动提取</p>
+                </div>`;
+                return;
+            }
+            
+            container.innerHTML = events.map(event => `
+                <div class="event-card">
+                    <div class="event-header">
+                        <div class="event-name">${escapeHtml(event.name)}</div>
+                        <div class="event-type">${event.type || '其他'}</div>
+                    </div>
+                    <div class="event-details">
+                        <span class="event-detail">📆 ${event.date} ${event.time || ''}</span>
+                        ${event.location ? `<span class="event-detail">📍 ${escapeHtml(event.location)}</span>` : ''}
+                        ${event.people ? `<span class="event-detail">👤 ${escapeHtml(event.people)}</span>` : ''}
+                        <span class="event-detail">⚡ ${event.priority || '中'}</span>
+                    </div>
+                    ${event.notes ? `<div style="margin-top: 10px; font-size: 13px; color: #888;">📝 ${escapeHtml(event.notes)}</div>` : ''}
+                    <div class="event-actions">
+                        <button class="event-btn event-btn-delete" onclick="deleteEvent('${event.id}')">删除</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function deleteEvent(id) {
+            events = events.filter(e => e.id != id);
+            saveToStorage();
+            renderEvents();
+            updateCounts();
+        }
+
+        function updateCounts() {
+            document.getElementById('eventCount').textContent = `(${events.length})`;
+            document.getElementById('eventCountHeader').textContent = events.length;
+            document.getElementById('msgCount').textContent = messages.length;
+        }
+
+        // ========== ICS Export ==========
+        function exportICS() {
+            if (events.length === 0) { alert('暂无日程可导出'); return; }
+
+            let ics = `BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//智能日程助手//CN\nCALSCALE:GREGORIAN\nMETHOD:PUBLISH\n`;
+
+            events.forEach(event => {
+                const uid = `${event.id}@schedule-assistant`;
+                const now = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+                let dtstart = now, dtend = now;
+                
+                if (event.date?.match(/\d{4}-\d{2}-\d{2}/)) {
+                    const dateStr = event.date.replace(/-/g, '');
+                    if (event.time) {
+                        dtstart = `${dateStr}T${event.time.replace(':', '')}00`;
+                        const endH = String(parseInt(event.time.split(':')[0]) + 1).padStart(2, '0');
+                        dtend = event.endTime 
+                            ? `${dateStr}T${event.endTime.replace(':', '')}00`
+                            : `${dateStr}T${endH}${event.time.split(':')[1]}00`;
+                    } else {
+                        dtstart = dateStr;
+                        dtend = dateStr;
+                    }
+                }
+
+                ics += `BEGIN:VEVENT\nUID:${uid}\nDTSTAMP:${now}\nDTSTART:${dtstart}\nDTEND:${dtend}\nSUMMARY:${event.name}\nLOCATION:${event.location || ''}\nDESCRIPTION:类型: ${event.type}\\n优先级: ${event.priority}\\n${event.notes || ''}\nSTATUS:CONFIRMED\nEND:VEVENT\n`;
+            });
+
+            ics += 'END:VCALENDAR';
+
+            const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `日程_${new Date().toISOString().split('T')[0]}.ics`;
+            a.click();
+        }
+
+        // ========== Settings ==========
+        function loadPreferencesUI() {
+            document.getElementById('cityInput').value = preferences.city || '';
+            document.getElementById('workHoursInput').value = preferences.workHours || '9:00-18:00';
+            document.getElementById('noWeekendWork').checked = preferences.noWeekendWork !== false;
+        }
+
+        function savePreferences() {
+            preferences.city = document.getElementById('cityInput').value;
+            preferences.workHours = document.getElementById('workHoursInput').value;
+            preferences.noWeekendWork = document.getElementById('noWeekendWork').checked;
+            saveToStorage();
+            alert('✅ 偏好设置已保存！');
+        }
+
+        function clearAllData() {
+            if (confirm('确定清除所有数据？此操作不可恢复。')) {
+                messages = [];
+                events = [];
+                localStorage.removeItem('schedule_messages');
+                localStorage.removeItem('schedule_events');
+                renderMessages();
+                renderEvents();
+                updateCounts();
+                alert('已清除所有数据');
+            }
+        }
+
+        // ========== Utils ==========
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+            document.getElementById(`${tabName}Page`).classList.add('active');
+            if (tabName === 'events') renderEvents();
+        }
+
+        // ========== Init ==========
+        function init() {
+            loadFromStorage();
+            renderMessages();
+            renderEvents();
+            updateCounts();
+            loadPreferencesUI();
+
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+            });
+
+            const input = document.getElementById('inputField');
+            input.addEventListener('input', function() {
+                this.style.height = 'auto';
+                this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+            });
+            input.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            });
+
+            document.getElementById('loadingScreen').style.display = 'none';
+            document.getElementById('app').style.display = 'flex';
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+
+        // Service Worker for PWA
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js').catch(() => {});
+        }
+    </script>
+</body>
+</html>
